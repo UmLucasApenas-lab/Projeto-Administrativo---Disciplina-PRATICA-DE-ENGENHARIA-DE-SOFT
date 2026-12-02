@@ -8,6 +8,8 @@ from flask_cors import CORS
 from dotenv import load_dotenv
 from agents.agent_extracadados import Agent1
 from agents.agent_analise import AgentAnalise
+from agents.agent_rag import AgentRAG
+from utils.seed_nfs import seed_200_nfs
 from utils.database import (
     init_db, create_user, verify_user_credentials,
     save_pessoa, update_pessoa, get_pessoa_by_id, get_pessoas, soft_delete_pessoa, reactivate_pessoa,
@@ -62,7 +64,15 @@ def token_required(f):
 
 agent = Agent1()
 agent_analise = AgentAnalise()
+agent_rag = AgentRAG()
 init_db()
+if os.getenv("AUTO_SEED_NFS", "true").lower() == "true":
+    try:
+        seed_res = seed_200_nfs(target_total=200, reset=False)
+        if seed_res.get("inserted", 0) > 0:
+            agent_rag.reindexar_embeddings(force=False)
+    except Exception as _seed_err:
+        print(f"Aviso auto-seed NFs: {_seed_err}")
 
 @app.route('/')
 @app.route('/index.html')
@@ -82,10 +92,10 @@ def register_page():
 @app.route('/api/version', methods=['GET'])
 def api_version():
     return jsonify({
-        "version": "2.2.0",
-        "commit": "d6c1506",
-        "commit_url": "https://github.com/UmLucasApenas-lab/Projeto-Administrativo---Disciplina-PRATICA-DE-ENGENHARIA-DE-SOFT/commit/d6c1506b61109f02da85fab74c051f41da984048",
-        "date": "27/10/2026"
+        "version": "3.0.0",
+        "commit": "etapa-3-rag",
+        "commit_url": "https://github.com/UmLucasApenas-lab/Projeto-Administrativo---Disciplina-PRATICA-DE-ENGENHARIA-DE-SOFT",
+        "date": "02/12/2026"
     })
 
 @app.route('/api/register', methods=['POST'])
@@ -425,6 +435,73 @@ def api_get_dashboard():
         print(f"Erro ao obter estatísticas do dashboard: {e}")
         return jsonify({"error": "Falha ao carregar dashboard", "detalhes": str(e)}), 500
 
+@app.route('/api/rag/status', methods=['GET'])
+def api_rag_status():
+    try:
+        custom_api_key = request.headers.get('X-Gemini-Key')
+        status = agent_rag.get_status(custom_api_key=custom_api_key)
+        return jsonify(status), 200
+    except Exception as e:
+        print(f"Erro ao consultar status RAG: {e}")
+        return jsonify({"error": "Falha ao consultar status RAG", "detalhes": str(e)}), 500
+
+@app.route('/api/rag/reindexar', methods=['POST'])
+def api_rag_reindexar():
+    try:
+        custom_api_key = request.headers.get('X-Gemini-Key')
+        result = agent_rag.reindexar_embeddings(custom_api_key=custom_api_key, force=True)
+        return jsonify({"success": True, **result}), 200
+    except Exception as e:
+        print(f"Erro ao reindexar embeddings RAG: {e}")
+        return jsonify({"error": "Falha ao reindexar embeddings", "detalhes": str(e)}), 500
+
+@app.route('/api/rag/consultar', methods=['POST'])
+def api_rag_consultar():
+    data = request.get_json(silent=True) or {}
+    pergunta = (data.get('pergunta') or '').strip()
+    modo = (data.get('modo') or 'simples').strip().lower()
+    top_k = int(data.get('top_k') or 10)
+    top_k = max(1, min(50, top_k))
+
+    if not pergunta:
+        return jsonify({"error": "Informe uma pergunta para realizar a consulta RAG."}), 400
+
+    custom_api_key = request.headers.get('X-Gemini-Key') or data.get('api_key')
+
+    try:
+        resultado = agent_rag.consultar(
+            pergunta=pergunta,
+            modo=modo,
+            top_k=top_k,
+            custom_api_key=custom_api_key
+        )
+        return jsonify(resultado), 200
+    except Exception as e:
+        print(f"Erro na consulta RAG: {e}")
+        return jsonify({"error": "Falha ao processar consulta RAG", "detalhes": str(e)}), 500
+
+@app.route('/api/rag/comparar', methods=['POST'])
+def api_rag_comparar():
+    data = request.get_json(silent=True) or {}
+    pergunta = (data.get('pergunta') or '').strip()
+    top_k = max(1, min(20, int(data.get('top_k') or 8)))
+
+    if not pergunta:
+        return jsonify({"error": "Informe uma pergunta para comparar os modos RAG."}), 400
+
+    custom_api_key = request.headers.get('X-Gemini-Key') or data.get('api_key')
+
+    try:
+        resultado = agent_rag.comparar(
+            pergunta=pergunta,
+            top_k=top_k,
+            custom_api_key=custom_api_key
+        )
+        return jsonify(resultado), 200
+    except Exception as e:
+        print(f"Erro na comparação RAG: {e}")
+        return jsonify({"error": "Falha ao comparar modos RAG", "detalhes": str(e)}), 500
+
 if __name__ == '__main__':
     import sys
     if hasattr(sys.stdout, 'reconfigure'):
@@ -437,7 +514,7 @@ if __name__ == '__main__':
     debug = os.getenv('DEBUG', 'True').lower() == 'true'
 
     print("\n" + "=" * 62)
-    print("  [>] FINEASY - Processador Inteligente de Notas Fiscais (N2)")
+    print("  [>] FINEASY - Sistema Administrativo-Financeiro & RAG (N3 - Etapa 3)")
     print("=" * 62)
     print(f"  [WEB] Servidor Flask Ativo:     http://localhost:{port}")
     print(f"  [DOCS] API Base:                 http://localhost:{port}/api/status")

@@ -33,14 +33,10 @@
                 <img src="/static/img/logo.png" alt="FINEASY Logo" class="brand-logo-img">
                 <div class="brand-info">
                     <span class="brand-title"><span class="brand-fin">FIN</span><span class="brand-easy">EASY</span> · Prática de Engenharia de Software</span>
-                    <span class="brand-subtitle">UniRV · Sistema Integrado Administrativo-Financeiro (2ª Etapa)</span>
+                    <span class="brand-subtitle">UniRV · Sistema Integrado Administrativo-Financeiro (3ª Etapa · RAG)</span>
                 </div>
             </div>
             <div class="header-actions">
-                <div class="header-safra-pill" title="Safra Ativa e Exercício Fiscal">
-                    <i class="fa-solid fa-wheat-awn"></i>
-                    <span>Safra 25/26 · Exercício Financeiro</span>
-                </div>
                 <button type="button" class="btn-header-quick" id="btnQuickNovoLancamento" title="Registrar Nova Conta Financeira">
                     <i class="fa-solid fa-plus"></i> Novo Lançamento
                 </button>
@@ -72,6 +68,7 @@
             </div>
 
             <nav class="sidebar-nav">
+                <div class="sidebar-section-label">OPERAÇÃO</div>
                 <button type="button" class="nav-item active" data-view="viewDashboard" id="navDashboard" data-tooltip="Dashboard">
                     <div class="nav-icon-box"><i class="fa-solid fa-chart-line"></i></div>
                     <span class="nav-text">Dashboard</span>
@@ -80,6 +77,12 @@
                     <div class="nav-icon-box"><i class="fa-solid fa-file-invoice-dollar"></i></div>
                     <span class="nav-text">Processador de NF</span>
                 </button>
+                <button type="button" class="nav-item" data-view="viewContas" id="navContas" data-tooltip="Contas Financeiras">
+                    <div class="nav-icon-box"><i class="fa-solid fa-wallet"></i></div>
+                    <span class="nav-text">Contas Financeiras</span>
+                </button>
+
+                <div class="sidebar-section-label">CADASTROS</div>
                 <button type="button" class="nav-item" data-view="viewPessoas" id="navPessoas" data-tooltip="Pessoas">
                     <div class="nav-icon-box"><i class="fa-solid fa-users"></i></div>
                     <span class="nav-text">Pessoas</span>
@@ -92,9 +95,11 @@
                     <div class="nav-icon-box"><i class="fa-solid fa-boxes-stacked"></i></div>
                     <span class="nav-text">Produtos & Insumos</span>
                 </button>
-                <button type="button" class="nav-item" data-view="viewContas" id="navContas" data-tooltip="Contas Financeiras">
-                    <div class="nav-icon-box"><i class="fa-solid fa-wallet"></i></div>
-                    <span class="nav-text">Contas Financeiras</span>
+
+                <div class="sidebar-section-label">INTELIGÊNCIA IA</div>
+                <button type="button" class="nav-item nav-item-rag" data-view="viewRag" id="navRag" data-tooltip="Consulta RAG">
+                    <div class="nav-icon-box"><i class="fa-solid fa-magnifying-glass-chart"></i></div>
+                    <span class="nav-text">Consulta RAG</span>
                 </button>
             </nav>
 
@@ -893,6 +898,294 @@
                         <button type="button" class="btn-insert-unirv" id="btnNovoProduto">
                             <i class="fa-solid fa-plus"></i> Inserir Novo Produto/Insumo
                         </button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="spa-view" id="viewRag">
+                <div class="page-container ax-workbench-container">
+                    <div class="view-header">
+                        <div>
+                            <h1 class="page-title">RAG Financial Workbench</h1>
+                            <p class="page-subtitle">Consulte e audite notas fiscais em linguagem natural com RAG Simples, Semântico (Embeddings) ou Comparativo</p>
+                        </div>
+                        <div class="header-quick-actions">
+                            <div class="rag-status-pill" id="ragBaseStatus" title="Notas fiscais e índice vetorial disponíveis">
+                                <i class="fa-solid fa-database"></i>
+                                <span id="ragBaseStatusText">Carregando base...</span>
+                            </div>
+                            <button type="button" class="btn-dash-refresh" id="btnRagReindexar" title="Reindexar Embeddings das NFs">
+                                <i class="fa-solid fa-arrows-rotate" id="ragReindexIcon"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="ax-workbench-grid">
+                        <div class="ax-workbench-main">
+                            <div class="card rag-search-card">
+                                <div class="ax-toolbar-row">
+                                    <div class="rag-mode-selector" role="tablist" aria-label="Modo de busca RAG">
+                                        <button type="button" class="rag-mode-btn active" id="btnModoSimples" data-mode="simples" role="tab" aria-selected="true">
+                                            <i class="fa-solid fa-magnifying-glass"></i>
+                                            <span>Busca Simples</span>
+                                        </button>
+                                        <button type="button" class="rag-mode-btn" id="btnModoSemantico" data-mode="semantico" role="tab" aria-selected="false">
+                                            <i class="fa-solid fa-brain"></i>
+                                            <span>Busca Semântica</span>
+                                        </button>
+                                        <button type="button" class="rag-mode-btn" id="btnModoComparar" data-mode="comparar" role="tab" aria-selected="false">
+                                            <i class="fa-solid fa-code-compare"></i>
+                                            <span>Comparar</span>
+                                        </button>
+                                    </div>
+                                    <span class="ax-mode-hint" id="ragModeHint">
+                                        <i class="fa-solid fa-circle-info"></i>
+                                        <span>Palavras-chave, filtros de ano e rankings diretos no banco</span>
+                                    </span>
+                                </div>
+
+                                <form id="formRagConsulta" class="rag-form">
+                                    <label for="ragPerguntaInput" class="rag-input-label">Pergunta sobre a base fiscal</label>
+                                    <div class="rag-input-row">
+                                        <div class="ax-input-wrap">
+                                            <input
+                                                type="text"
+                                                id="ragPerguntaInput"
+                                                class="rag-question-input"
+                                                placeholder="Ex: Tive alguma despesa com pagamento de funcionários ou contratação de pessoal?"
+                                                autocomplete="off"
+                                                required
+                                            >
+                                            <button type="button" class="ax-input-clear hidden" id="btnRagLimpar" title="Limpar pergunta" aria-label="Limpar pergunta">
+                                                <i class="fa-solid fa-xmark"></i>
+                                            </button>
+                                        </div>
+                                        <button type="submit" class="rag-submit-btn mode-simples" id="btnRagBuscar">
+                                            <i class="fa-solid fa-magnifying-glass" id="ragSubmitIcon"></i>
+                                            <span id="ragSubmitText">Busca Simples</span>
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div class="card rag-loading-card hidden" id="ragLoadingCard">
+                                <div class="rag-loading-inner">
+                                    <i class="fa-solid fa-spinner fa-spin"></i>
+                                    <span id="ragLoadingText">Consultando banco de dados e elaborando resposta com o Agente IA...</span>
+                                </div>
+                            </div>
+
+                            <div class="card rag-result-card hidden" id="ragResultCard">
+                                <div class="rag-result-header">
+                                    <div class="rag-result-title-group">
+                                        <i class="fa-solid fa-chart-column"></i>
+                                        <h2>Resultado da Análise</h2>
+                                    </div>
+                                    <div class="rag-result-badges">
+                                        <span class="rag-mode-pill mode-simples" id="ragResultModeBadge">
+                                            <i class="fa-solid fa-magnifying-glass"></i> Simples (Palavras-chave)
+                                        </span>
+                                        <span class="rag-count-text" id="ragResultCountBadge">0 nota(s) encontrada(s)</span>
+                                    </div>
+                                </div>
+
+                                <div class="ax-metric-strip">
+                                    <div class="ax-metric-tile">
+                                        <span class="ax-metric-label">Notas encontradas</span>
+                                        <span class="ax-metric-value" id="ragMetricCount">0</span>
+                                    </div>
+                                    <div class="ax-metric-tile">
+                                        <span class="ax-metric-label">Valor total somado</span>
+                                        <span class="ax-metric-value" id="ragMetricTotal">R$ 0,00</span>
+                                    </div>
+                                    <div class="ax-metric-tile">
+                                        <span class="ax-metric-label">Latência / Base</span>
+                                        <span class="ax-metric-value" id="ragMetricSpeed">0 ms · 200 NFs</span>
+                                    </div>
+                                </div>
+
+                                <div class="rag-agent-section">
+                                    <div class="rag-section-kicker">
+                                        <div class="rag-kicker-left">
+                                            <i class="fa-regular fa-comment-dots"></i>
+                                            <span id="ragAgentTitle">RESPOSTA DO AGENTE (GEMINI)</span>
+                                        </div>
+                                        <div class="rag-kicker-right">
+                                            <span class="rag-meta-info" id="ragResponseMeta"></span>
+                                            <button type="button" class="ax-btn-ghost" id="btnRagCopiar" title="Copiar resposta do agente">
+                                                <i class="fa-regular fa-copy"></i> Copiar
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="rag-answer-box mode-simples" id="ragResponseBody"></div>
+
+                                    <div class="ax-audit-bar" id="ragAuditPanel">
+                                        <span class="ax-audit-title"><i class="fa-solid fa-shield-halved"></i> Auditoria RAG</span>
+                                        <span class="ax-audit-item" id="ragAuditTokens">Tokens: —</span>
+                                        <span class="ax-audit-item" id="ragAuditThreshold">Limiar: —</span>
+                                        <span class="ax-audit-item" id="ragAuditEmbeddings">Embeddings na base: 200</span>
+                                    </div>
+                                </div>
+
+                                <div class="rag-table-section">
+                                    <div class="rag-section-kicker">
+                                        <div class="rag-kicker-left">
+                                            <i class="fa-regular fa-file-lines"></i>
+                                            <span>EVIDÊNCIAS FISCAIS RECUPERADAS</span>
+                                        </div>
+                                        <div class="rag-kicker-right">
+                                            <button type="button" class="ax-btn-ghost hidden" id="btnRagExportCsv" title="Exportar notas recuperadas em CSV">
+                                                <i class="fa-solid fa-download"></i> Exportar CSV
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="ax-empty-state hidden" id="ragEmptyState">
+                                        <div class="ax-empty-icon">
+                                            <i class="fa-solid fa-magnifying-glass-minus"></i>
+                                        </div>
+                                        <div class="ax-empty-title">Nenhuma nota fiscal relevante encontrada</div>
+                                        <p class="ax-empty-desc">
+                                            O filtro de relevância descartou registros sem correspondência real para evitar falsos positivos. Você pode reformular a pergunta ou alternar o modo de busca.
+                                        </p>
+                                        <div class="ax-empty-actions">
+                                            <button type="button" class="ax-btn-ghost" id="btnRagAlternarModo">
+                                                <i class="fa-solid fa-repeat"></i> Alternar modo de busca
+                                            </button>
+                                            <button type="button" class="ax-btn-ghost" id="btnRagTestarExemplo">
+                                                <i class="fa-solid fa-sparkles"></i> Testar exemplo sugerido
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="ax-table-shell" id="ragTableShell">
+                                        <table class="rag-results-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>NF</th>
+                                                    <th>Fornecedor</th>
+                                                    <th>Data</th>
+                                                    <th>Valor</th>
+                                                    <th>Categoria</th>
+                                                    <th id="ragColSimHeader">Relevância</th>
+                                                    <th>Descrição</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="ragResultsTbody"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card rag-result-card hidden" id="ragCompareCard">
+                                <div class="rag-result-header">
+                                    <div class="rag-result-title-group">
+                                        <i class="fa-solid fa-code-compare"></i>
+                                        <h2>Comparativo: RAG Simples vs. Semântico</h2>
+                                    </div>
+                                    <span class="rag-count-text" id="ragCompareQueryLabel"></span>
+                                </div>
+
+                                <div class="ax-compare-grid">
+                                    <div class="ax-compare-col">
+                                        <div class="ax-compare-col-head mode-simples">
+                                            <span><i class="fa-solid fa-magnifying-glass"></i> RAG Simples</span>
+                                            <strong id="cmpSimplesCount">0 NFs</strong>
+                                        </div>
+                                        <div class="ax-compare-kpis">
+                                            <span id="cmpSimplesTotal">R$ 0,00</span>
+                                            <span id="cmpSimplesTime">0 ms</span>
+                                        </div>
+                                        <div class="rag-answer-box mode-simples ax-compare-answer" id="cmpSimplesAnswer"></div>
+                                        <div class="ax-compare-list" id="cmpSimplesList"></div>
+                                    </div>
+
+                                    <div class="ax-compare-col">
+                                        <div class="ax-compare-col-head mode-semantico">
+                                            <span><i class="fa-solid fa-brain"></i> RAG Semântico (Embeddings)</span>
+                                            <strong id="cmpSemanticoCount">0 NFs</strong>
+                                        </div>
+                                        <div class="ax-compare-kpis">
+                                            <span id="cmpSemanticoTotal">R$ 0,00</span>
+                                            <span id="cmpSemanticoTime">0 ms</span>
+                                        </div>
+                                        <div class="rag-answer-box mode-semantico ax-compare-answer" id="cmpSemanticoAnswer"></div>
+                                        <div class="ax-compare-list" id="cmpSemanticoList"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <aside class="ax-workbench-rail">
+                            <div class="card ax-rail-card">
+                                <div class="ax-rail-header">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                    <h3>Consultas Sugeridas</h3>
+                                </div>
+
+                                <div class="ax-rail-group">
+                                    <span class="ax-rail-group-title">Auditoria &amp; Extremos</span>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="As 5 maiores notas fiscais">
+                                        <i class="fa-solid fa-arrow-trend-up"></i>
+                                        <span>As 5 maiores notas fiscais</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="As 3 menores notas fiscais">
+                                        <i class="fa-solid fa-arrow-trend-down"></i>
+                                        <span>As 3 menores notas fiscais</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Quantas notas foram emitidas em 2025">
+                                        <i class="fa-regular fa-calendar"></i>
+                                        <span>Quantas notas foram emitidas em 2025</span>
+                                    </button>
+                                </div>
+
+                                <div class="ax-rail-group">
+                                    <span class="ax-rail-group-title">Análise por Categoria</span>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Notas de diesel e lubrificantes">
+                                        <i class="fa-solid fa-gas-pump"></i>
+                                        <span>Notas de diesel e lubrificantes</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Total gasto com fertilizantes">
+                                        <i class="fa-solid fa-seedling"></i>
+                                        <span>Total gasto com fertilizantes</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Sementes de soja compradas em 2024">
+                                        <i class="fa-solid fa-wheat-awn"></i>
+                                        <span>Sementes de soja compradas em 2024</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Notas de seguros agrícolas">
+                                        <i class="fa-solid fa-shield"></i>
+                                        <span>Notas de seguros agrícolas</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Notas de frete e transporte em 2025">
+                                        <i class="fa-solid fa-truck"></i>
+                                        <span>Notas de frete e transporte em 2025</span>
+                                    </button>
+                                </div>
+
+                                <div class="ax-rail-group">
+                                    <span class="ax-rail-group-title">Semântica &amp; Anti-Ruído</span>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Tive alguma despesa com pagamento de funcionários ou contratação de pessoal?" data-mode="semantico">
+                                        <i class="fa-solid fa-users-gear"></i>
+                                        <span>Despesa com funcionários ou pessoal?</span>
+                                    </button>
+                                    <button type="button" class="ax-rail-prompt rag-chip" data-q="Tive alguma cobrança ou tarifa vinda de bancos ou instituições financeiras?" data-mode="semantico">
+                                        <i class="fa-solid fa-building-columns"></i>
+                                        <span>Tarifas bancárias (teste anti-ruído)</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="card ax-rail-card">
+                                <div class="ax-rail-header">
+                                    <i class="fa-solid fa-clock-rotate-left"></i>
+                                    <h3>Histórico da Sessão</h3>
+                                </div>
+                                <div class="ax-history-list" id="ragHistoryList">
+                                    <p class="ax-history-empty">Suas consultas recentes aparecerão aqui para revisão rápida.</p>
+                                </div>
+                            </div>
+                        </aside>
                     </div>
                 </div>
             </section>

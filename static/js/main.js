@@ -74,6 +74,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (targetViewId === 'viewDashboard') {
             carregarDashboard();
+        } else if (targetViewId === 'viewRag') {
+            carregarStatusRag();
         }
     }
 
@@ -1654,6 +1656,508 @@ document.addEventListener('DOMContentLoaded', () => {
             toast.style.transform = 'translateY(10px)';
             setTimeout(() => toast.remove(), 300);
         }, 3500);
+    }
+
+    let ragModoAtual = 'simples';
+    let ragUltimaRespostaTexto = '';
+    let ragUltimasNotas = [];
+    const ragHistoricoSessao = [];
+
+    const btnModoSimples = document.getElementById('btnModoSimples');
+    const btnModoSemantico = document.getElementById('btnModoSemantico');
+    const btnModoComparar = document.getElementById('btnModoComparar');
+    const ragModeHint = document.getElementById('ragModeHint');
+    const formRagConsulta = document.getElementById('formRagConsulta');
+    const ragPerguntaInput = document.getElementById('ragPerguntaInput');
+    const btnRagLimpar = document.getElementById('btnRagLimpar');
+    const btnRagBuscar = document.getElementById('btnRagBuscar');
+    const ragSubmitIcon = document.getElementById('ragSubmitIcon');
+    const ragSubmitText = document.getElementById('ragSubmitText');
+    const ragLoadingCard = document.getElementById('ragLoadingCard');
+    const ragResultCard = document.getElementById('ragResultCard');
+    const ragCompareCard = document.getElementById('ragCompareCard');
+    const ragResultModeBadge = document.getElementById('ragResultModeBadge');
+    const ragResultCountBadge = document.getElementById('ragResultCountBadge');
+    const ragMetricCount = document.getElementById('ragMetricCount');
+    const ragMetricTotal = document.getElementById('ragMetricTotal');
+    const ragMetricSpeed = document.getElementById('ragMetricSpeed');
+    const ragResponseMeta = document.getElementById('ragResponseMeta');
+    const ragResponseBody = document.getElementById('ragResponseBody');
+    const ragAuditTokens = document.getElementById('ragAuditTokens');
+    const ragAuditThreshold = document.getElementById('ragAuditThreshold');
+    const ragAuditEmbeddings = document.getElementById('ragAuditEmbeddings');
+    const btnRagCopiar = document.getElementById('btnRagCopiar');
+    const btnRagExportCsv = document.getElementById('btnRagExportCsv');
+    const ragEmptyState = document.getElementById('ragEmptyState');
+    const ragTableShell = document.getElementById('ragTableShell');
+    const btnRagAlternarModo = document.getElementById('btnRagAlternarModo');
+    const btnRagTestarExemplo = document.getElementById('btnRagTestarExemplo');
+    const ragResultsTbody = document.getElementById('ragResultsTbody');
+    const ragColSimHeader = document.getElementById('ragColSimHeader');
+    const ragBaseStatusText = document.getElementById('ragBaseStatusText');
+    const btnRagReindexar = document.getElementById('btnRagReindexar');
+    const ragReindexIcon = document.getElementById('ragReindexIcon');
+    const ragHistoryList = document.getElementById('ragHistoryList');
+
+    function escapeHtmlRag(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatRagAnswerHtml(text) {
+        const escaped = escapeHtmlRag(text);
+        return escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    }
+
+    function formatBrlRag(value) {
+        return parseFloat(value || 0).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL'
+        });
+    }
+
+    function atualizarBotaoLimparRag() {
+        if (!btnRagLimpar || !ragPerguntaInput) return;
+        btnRagLimpar.classList.toggle('hidden', !ragPerguntaInput.value.trim());
+    }
+
+    if (ragPerguntaInput) {
+        ragPerguntaInput.addEventListener('input', atualizarBotaoLimparRag);
+    }
+
+    if (btnRagLimpar && ragPerguntaInput) {
+        btnRagLimpar.addEventListener('click', () => {
+            ragPerguntaInput.value = '';
+            atualizarBotaoLimparRag();
+            ragPerguntaInput.focus();
+        });
+    }
+
+    function atualizarModoRag(novoModo) {
+        if (novoModo !== 'simples' && novoModo !== 'semantico' && novoModo !== 'comparar') {
+            novoModo = 'simples';
+        }
+        ragModoAtual = novoModo;
+        const isSim = ragModoAtual === 'simples';
+        const isSem = ragModoAtual === 'semantico';
+        const isCmp = ragModoAtual === 'comparar';
+
+        if (btnModoSimples) {
+            btnModoSimples.classList.toggle('active', isSim);
+            btnModoSimples.setAttribute('aria-selected', String(isSim));
+        }
+        if (btnModoSemantico) {
+            btnModoSemantico.classList.toggle('active', isSem);
+            btnModoSemantico.setAttribute('aria-selected', String(isSem));
+        }
+        if (btnModoComparar) {
+            btnModoComparar.classList.toggle('active', isCmp);
+            btnModoComparar.setAttribute('aria-selected', String(isCmp));
+        }
+        if (ragModeHint) {
+            if (isCmp) {
+                ragModeHint.innerHTML = '<i class="fa-solid fa-code-compare"></i><span>Executa RAG Simples e RAG Semântico lado a lado para auditoria</span>';
+            } else if (isSem) {
+                ragModeHint.innerHTML = '<i class="fa-solid fa-sparkles"></i><span>Embeddings vetoriais + similaridade de cosseno (com filtro anti-ruído)</span>';
+            } else {
+                ragModeHint.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>Palavras-chave, filtros de ano e rankings diretos no banco</span>';
+            }
+        }
+        if (ragPerguntaInput) {
+            ragPerguntaInput.classList.toggle('mode-semantico', isSem);
+        }
+        if (btnRagBuscar) {
+            btnRagBuscar.classList.toggle('mode-simples', isSim);
+            btnRagBuscar.classList.toggle('mode-semantico', isSem);
+            btnRagBuscar.classList.toggle('mode-comparar', isCmp);
+        }
+        if (ragSubmitIcon) {
+            ragSubmitIcon.className = isCmp
+                ? 'fa-solid fa-code-compare'
+                : (isSem ? 'fa-solid fa-brain' : 'fa-solid fa-magnifying-glass');
+        }
+        if (ragSubmitText) {
+            ragSubmitText.textContent = isCmp
+                ? 'Comparar Modos'
+                : (isSem ? 'Busca Semântica' : 'Busca Simples');
+        }
+    }
+
+    if (btnModoSimples) btnModoSimples.addEventListener('click', () => atualizarModoRag('simples'));
+    if (btnModoSemantico) btnModoSemantico.addEventListener('click', () => atualizarModoRag('semantico'));
+    if (btnModoComparar) btnModoComparar.addEventListener('click', () => atualizarModoRag('comparar'));
+
+    function registrarHistoricoRag(pergunta, modo, qtdLabel) {
+        const entry = {
+            pergunta,
+            modo,
+            qtdLabel,
+            hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        };
+        ragHistoricoSessao.unshift(entry);
+        if (ragHistoricoSessao.length > 8) ragHistoricoSessao.pop();
+        renderizarHistoricoRag();
+    }
+
+    function renderizarHistoricoRag() {
+        if (!ragHistoryList) return;
+        if (ragHistoricoSessao.length === 0) {
+            ragHistoryList.innerHTML = '<p class="ax-history-empty">Suas consultas recentes aparecerão aqui para revisão rápida.</p>';
+            return;
+        }
+        ragHistoryList.innerHTML = ragHistoricoSessao.map((item, idx) => {
+            const modoTag = item.modo === 'comparar' ? 'Comparar' : (item.modo === 'semantico' ? 'Semântico' : 'Simples');
+            return `
+                <button type="button" class="ax-history-item" data-hist-idx="${idx}">
+                    <span class="ax-history-q">${escapeHtmlRag(item.pergunta)}</span>
+                    <span class="ax-history-meta">
+                        <span>${modoTag} · ${escapeHtmlRag(item.qtdLabel)}</span>
+                        <span>${item.hora}</span>
+                    </span>
+                </button>
+            `;
+        }).join('');
+
+        ragHistoryList.querySelectorAll('.ax-history-item').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.dataset.histIdx, 10);
+                const h = ragHistoricoSessao[idx];
+                if (!h) return;
+                if (ragPerguntaInput) {
+                    ragPerguntaInput.value = h.pergunta;
+                    atualizarBotaoLimparRag();
+                }
+                atualizarModoRag(h.modo);
+                executarConsultaRag(h.pergunta);
+            });
+        });
+    }
+
+    async function carregarStatusRag() {
+        if (!ragBaseStatusText) return;
+        try {
+            const headers = {};
+            const userKey = localStorage.getItem('GEMINI_USER_API_KEY');
+            if (userKey) headers['X-Gemini-Key'] = userKey;
+
+            const resp = await fetch(`${API_BASE_URL}/api/rag/status`, { headers });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const totalNfs = data.total_nfs || 0;
+            const totalEmb = data.total_embeddings || 0;
+            ragBaseStatusText.textContent = `${totalNfs} NFs · ${totalEmb} embeddings`;
+        } catch (e) {
+            ragBaseStatusText.textContent = 'Status indisponível';
+        }
+    }
+
+    async function executarConsultaRag(pergunta) {
+        const q = (pergunta || '').trim();
+        if (!q) {
+            showToast('Digite uma pergunta para consultar as notas fiscais.', 'error');
+            return;
+        }
+
+        atualizarBotaoLimparRag();
+        if (ragLoadingCard) ragLoadingCard.classList.remove('hidden');
+        if (ragResultCard) ragResultCard.classList.add('hidden');
+        if (ragCompareCard) ragCompareCard.classList.add('hidden');
+        if (btnRagBuscar) btnRagBuscar.disabled = true;
+
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            const userKey = localStorage.getItem('GEMINI_USER_API_KEY');
+            if (userKey) headers['X-Gemini-Key'] = userKey;
+
+            if (ragModoAtual === 'comparar') {
+                const resp = await fetch(`${API_BASE_URL}/api/rag/comparar`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ pergunta: q, top_k: 6 })
+                });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.error || 'Erro ao comparar modos RAG.');
+                renderizarComparacaoRag(data);
+                registrarHistoricoRag(
+                    q,
+                    'comparar',
+                    `${data.simples.total_encontradas} vs ${data.semantico.total_encontradas} NFs`
+                );
+            } else {
+                const resp = await fetch(`${API_BASE_URL}/api/rag/consultar`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({
+                        pergunta: q,
+                        modo: ragModoAtual,
+                        top_k: 10
+                    })
+                });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.error || 'Erro ao executar consulta RAG.');
+                renderizarResultadoRag(data);
+                registrarHistoricoRag(q, ragModoAtual, `${data.total_encontradas || 0} NF(s)`);
+            }
+
+            carregarStatusRag();
+        } catch (err) {
+            showToast(err.message || 'Falha na consulta RAG.', 'error');
+        } finally {
+            if (ragLoadingCard) ragLoadingCard.classList.add('hidden');
+            if (btnRagBuscar) btnRagBuscar.disabled = false;
+        }
+    }
+
+    function renderizarResultadoRag(data) {
+        if (!ragResultCard) return;
+        const isSem = data.modo === 'semantico';
+        const notas = Array.isArray(data.notas) ? data.notas : [];
+        const totalEnc = data.total_encontradas || 0;
+        const valorTotal = parseFloat(data.valor_total_encontrado || 0);
+        const audit = data.auditoria || {};
+
+        ragUltimaRespostaTexto = data.resposta_llm || '';
+        ragUltimasNotas = notas;
+
+        if (ragResultModeBadge) {
+            ragResultModeBadge.className = `rag-mode-pill ${isSem ? 'mode-semantico' : 'mode-simples'}`;
+            ragResultModeBadge.innerHTML = isSem
+                ? '<i class="fa-solid fa-brain"></i> Semântico (Embeddings)'
+                : '<i class="fa-solid fa-magnifying-glass"></i> Simples (Palavras-chave)';
+        }
+
+        if (ragResultCountBadge) {
+            ragResultCountBadge.textContent = `${totalEnc} nota(s) encontrada(s)`;
+        }
+
+        if (ragMetricCount) ragMetricCount.textContent = `${totalEnc} NF(s)`;
+        if (ragMetricTotal) ragMetricTotal.textContent = formatBrlRag(valorTotal);
+        if (ragMetricSpeed) {
+            const ms = typeof data.tempo_ms === 'number' ? `${data.tempo_ms} ms` : '-';
+            ragMetricSpeed.textContent = `${ms} · ${data.total_base || 0} NFs`;
+        }
+
+        if (ragResponseMeta) {
+            const parts = [data.fonte_resposta || 'Agente IA'];
+            if (data.modelo_embedding) parts.push(data.modelo_embedding);
+            ragResponseMeta.textContent = parts.join(' · ');
+        }
+
+        if (ragResponseBody) {
+            ragResponseBody.className = `rag-answer-box ${isSem ? 'mode-semantico' : 'mode-simples'}`;
+            ragResponseBody.innerHTML = formatRagAnswerHtml(ragUltimaRespostaTexto);
+        }
+
+        if (ragAuditTokens) {
+            const toks = Array.isArray(audit.tokens_buscados) && audit.tokens_buscados.length
+                ? audit.tokens_buscados.join(', ')
+                : (audit.ano_filtrado ? `ano:${audit.ano_filtrado}` : 'consulta estruturada');
+            ragAuditTokens.textContent = `Tokens: ${toks}`;
+        }
+        if (ragAuditThreshold) {
+            ragAuditThreshold.textContent = audit.limiar_similaridade_pct
+                ? `Limiar: >= ${audit.limiar_similaridade_pct}%`
+                : 'Limiar: correspondência lexical';
+        }
+        if (ragAuditEmbeddings) {
+            ragAuditEmbeddings.textContent = `Embeddings na base: ${audit.total_embeddings_base || 0}`;
+        }
+
+        if (ragColSimHeader) {
+            ragColSimHeader.textContent = isSem ? 'Similaridade' : 'Relevância';
+        }
+
+        if (btnRagExportCsv) {
+            btnRagExportCsv.classList.toggle('hidden', notas.length === 0);
+        }
+
+        if (notas.length === 0) {
+            if (ragEmptyState) ragEmptyState.classList.remove('hidden');
+            if (ragTableShell) ragTableShell.classList.add('hidden');
+            if (ragResultsTbody) ragResultsTbody.innerHTML = '';
+        } else {
+            if (ragEmptyState) ragEmptyState.classList.add('hidden');
+            if (ragTableShell) ragTableShell.classList.remove('hidden');
+            if (ragResultsTbody) {
+                ragResultsTbody.innerHTML = notas.map(nf => {
+                    const valorFmt = formatBrlRag(nf.valor_total);
+                    const pctNum = typeof nf.similaridade_pct === 'number' ? Math.max(0, Math.min(100, nf.similaridade_pct)) : 0;
+                    const simPct = typeof nf.similaridade_pct === 'number' ? `${pctNum.toFixed(1)}%` : '-';
+                    const modeCls = isSem ? 'mode-semantico' : 'mode-simples';
+                    return `
+                        <tr>
+                            <td class="rag-nf-num">${escapeHtmlRag(nf.numero_documento)}</td>
+                            <td>${escapeHtmlRag(nf.fornecedor)}</td>
+                            <td style="white-space:nowrap;">${escapeHtmlRag(nf.data_emissao)}</td>
+                            <td class="rag-val-cell">${valorFmt}</td>
+                            <td><span class="rag-cat-badge">${escapeHtmlRag(nf.categoria)}</span></td>
+                            <td>
+                                <div class="ax-sim-cell">
+                                    <span class="rag-sim-badge ${modeCls}">${simPct}</span>
+                                    <div class="ax-sim-bar"><div class="ax-sim-bar-fill ${modeCls}" style="width:${pctNum}%"></div></div>
+                                </div>
+                            </td>
+                            <td class="rag-desc-cell">${escapeHtmlRag(nf.descricao)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        ragResultCard.classList.remove('hidden');
+        ragResultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function renderizarComparacaoRag(data) {
+        if (!ragCompareCard) return;
+        const s = data.simples || {};
+        const sem = data.semantico || {};
+
+        const lbl = document.getElementById('ragCompareQueryLabel');
+        if (lbl) lbl.textContent = `"${data.pergunta || ''}"`;
+
+        const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        const setHtml = (id, val) => { const el = document.getElementById(id); if (el) el.innerHTML = val; };
+
+        setTxt('cmpSimplesCount', `${s.total_encontradas || 0} NF(s)`);
+        setTxt('cmpSimplesTotal', formatBrlRag(s.valor_total_encontrado));
+        setTxt('cmpSimplesTime', `${s.tempo_ms || 0} ms`);
+        setHtml('cmpSimplesAnswer', formatRagAnswerHtml(s.resposta_llm || ''));
+
+        setTxt('cmpSemanticoCount', `${sem.total_encontradas || 0} NF(s)`);
+        setTxt('cmpSemanticoTotal', formatBrlRag(sem.valor_total_encontrado));
+        setTxt('cmpSemanticoTime', `${sem.tempo_ms || 0} ms`);
+        setHtml('cmpSemanticoAnswer', formatRagAnswerHtml(sem.resposta_llm || ''));
+
+        const buildListHtml = (notas, isSem) => {
+            if (!Array.isArray(notas) || notas.length === 0) {
+                return '<div class="ax-compare-nf-item"><span class="ax-compare-nf-sub">Nenhuma nota relevante recuperada.</span></div>';
+            }
+            return notas.slice(0, 5).map(nf => `
+                <div class="ax-compare-nf-item">
+                    <div class="ax-compare-nf-top">
+                        <span>NF ${escapeHtmlRag(nf.numero_documento)} · ${formatBrlRag(nf.valor_total)}</span>
+                        <span class="rag-sim-badge ${isSem ? 'mode-semantico' : 'mode-simples'}">${(nf.similaridade_pct || 0).toFixed(1)}%</span>
+                    </div>
+                    <div class="ax-compare-nf-sub">${escapeHtmlRag(nf.fornecedor)} · ${escapeHtmlRag(nf.data_emissao)}</div>
+                    <div class="ax-compare-nf-sub">${escapeHtmlRag(nf.descricao)}</div>
+                </div>
+            `).join('');
+        };
+
+        setHtml('cmpSimplesList', buildListHtml(s.notas, false));
+        setHtml('cmpSemanticoList', buildListHtml(sem.notas, true));
+
+        ragCompareCard.classList.remove('hidden');
+        ragCompareCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    if (btnRagCopiar) {
+        btnRagCopiar.addEventListener('click', async () => {
+            if (!ragUltimaRespostaTexto) return;
+            try {
+                await navigator.clipboard.writeText(ragUltimaRespostaTexto);
+                showToast('Resposta copiada para a área de transferência!', 'success');
+            } catch (e) {
+                showToast('Não foi possível copiar automaticamente.', 'error');
+            }
+        });
+    }
+
+    if (btnRagExportCsv) {
+        btnRagExportCsv.addEventListener('click', () => {
+            if (!ragUltimasNotas || ragUltimasNotas.length === 0) return;
+            const header = ['NF', 'Fornecedor', 'Data', 'Valor', 'Categoria', 'Similaridade_%', 'Descricao'];
+            const rows = ragUltimasNotas.map(n => [
+                n.numero_documento,
+                n.fornecedor,
+                n.data_emissao,
+                Number(n.valor_total || 0).toFixed(2),
+                n.categoria,
+                Number(n.similaridade_pct || 0).toFixed(1),
+                String(n.descricao || '').replace(/"/g, '""')
+            ].map(v => `"${v}"`).join(';'));
+            const csv = '\uFEFF' + [header.join(';'), ...rows].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `fineasy_rag_${ragModoAtual}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('CSV exportado com sucesso!', 'success');
+        });
+    }
+
+    if (btnRagAlternarModo) {
+        btnRagAlternarModo.addEventListener('click', () => {
+            const proximo = ragModoAtual === 'semantico' ? 'simples' : 'semantico';
+            atualizarModoRag(proximo);
+            if (ragPerguntaInput && ragPerguntaInput.value.trim()) {
+                executarConsultaRag(ragPerguntaInput.value);
+            }
+        });
+    }
+
+    if (btnRagTestarExemplo) {
+        btnRagTestarExemplo.addEventListener('click', () => {
+            const exemplo = 'Tive alguma despesa com pagamento de funcionários ou contratação de pessoal?';
+            if (ragPerguntaInput) {
+                ragPerguntaInput.value = exemplo;
+                atualizarBotaoLimparRag();
+            }
+            atualizarModoRag('semantico');
+            executarConsultaRag(exemplo);
+        });
+    }
+
+    if (formRagConsulta) {
+        formRagConsulta.addEventListener('submit', (e) => {
+            e.preventDefault();
+            executarConsultaRag(ragPerguntaInput ? ragPerguntaInput.value : '');
+        });
+    }
+
+    document.querySelectorAll('.rag-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+            const q = chip.dataset.q || chip.textContent.trim();
+            if (chip.dataset.mode && ragModoAtual !== 'comparar') {
+                atualizarModoRag(chip.dataset.mode);
+            }
+            if (ragPerguntaInput) {
+                ragPerguntaInput.value = q;
+                atualizarBotaoLimparRag();
+            }
+            executarConsultaRag(q);
+        });
+    });
+
+    if (btnRagReindexar) {
+        btnRagReindexar.addEventListener('click', async () => {
+            if (ragReindexIcon) ragReindexIcon.classList.add('fa-spin');
+            try {
+                const headers = {};
+                const userKey = localStorage.getItem('GEMINI_USER_API_KEY');
+                if (userKey) headers['X-Gemini-Key'] = userKey;
+
+                const resp = await fetch(`${API_BASE_URL}/api/rag/reindexar`, {
+                    method: 'POST',
+                    headers
+                });
+                const data = await resp.json();
+                if (!resp.ok) throw new Error(data.error || 'Erro ao reindexar');
+                showToast(`Índice vetorial atualizado: ${data.indexed} NFs (${data.modelo}).`, 'success');
+                carregarStatusRag();
+            } catch (e) {
+                showToast(e.message || 'Falha ao reindexar embeddings.', 'error');
+            } finally {
+                if (ragReindexIcon) ragReindexIcon.classList.remove('fa-spin');
+            }
+        });
     }
 
     const btnLogout = document.getElementById('btnLogout');

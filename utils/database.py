@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import sqlite3
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -128,6 +129,17 @@ def init_db():
             valor_total REAL DEFAULT 0.0,
             FOREIGN KEY (movimento_id) REFERENCES movimento_contas(id) ON DELETE CASCADE,
             FOREIGN KEY (produto_id) REFERENCES produtos(id)
+        )
+    ''')
+
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS movimento_embeddings (
+            movimento_id INTEGER PRIMARY KEY,
+            texto_indexado TEXT NOT NULL,
+            vetor_json TEXT NOT NULL,
+            modelo TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (movimento_id) REFERENCES movimento_contas(id) ON DELETE CASCADE
         )
     ''')
 
@@ -819,4 +831,113 @@ def get_dashboard_stats():
         "despesas_categorias": despesas_categorias,
         "ultimos_movimentos": ultimos
     }
+
+
+def get_all_movimentos_for_rag():
+    """Retorna todas as NFs/movimentos ativos com fornecedor, faturado e categoria para consulta RAG."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute('''
+        SELECT m.id,
+               m.tipo,
+               m.numero_documento,
+               m.descricao,
+               m.data_emissao,
+               m.valor_total,
+               COALESCE(f.razao_social_nome, 'Não informado') AS fornecedor,
+               COALESCE(f.cnpj_cpf, '') AS fornecedor_cnpj,
+               COALESCE(fat.razao_social_nome, 'Não informado') AS faturado,
+               COALESCE((
+                   SELECT GROUP_CONCAT(c.descricao, ', ')
+                   FROM movimento_classificacoes mc
+                   JOIN classificacoes c ON mc.classificacao_id = c.id
+                   WHERE mc.movimento_id = m.id
+               ), 'NÃO CLASSIFICADO') AS categoria
+        FROM movimento_contas m
+        LEFT JOIN pessoas f ON m.pessoa_fornecedor_id = f.id
+        LEFT JOIN pessoas fat ON m.pessoa_faturado_id = fat.id
+        WHERE m.status = 'ATIVO'
+        ORDER BY m.data_emissao DESC, m.id DESC
+    ''')
+    rows = [dict(r) for r in cursor.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_movimento_embeddings(modelo: str = None) -> dict:
+    """Retorna embeddings salvos em cache no banco de dados indexados por movimento_id."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    if modelo:
+        cursor.execute(
+            "SELECT movimento_id, texto_indexado, vetor_json, modelo FROM movimento_embeddings WHERE modelo = ?",
+            (modelo,)
+        )
+    else:
+        cursor.execute("SELECT movimento_id, texto_indexado, vetor_json, modelo FROM movimento_embeddings")
+    result = {}
+    for row in cursor.fetchall():
+        try:
+            vetor = json.loads(row["vetor_json"])
+        except Exception:
+            continue
+        result[row["movimento_id"]] = {
+            "texto_indexado": row["texto_indexado"],
+            "vetor": vetor,
+            "modelo": row["modelo"]
+        }
+    conn.close()
+    return result
+
+
+def save_movimento_embeddings_batch(items: list):
+    """Salva em lote embeddings de movimentos: [(movimento_id, texto_indexado, vetor_list, modelo), ...]."""
+    if not items:
+        return
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    payload = [
+        (mov_id, texto, json.dumps(vetor), modelo)
+        for mov_id, texto, vetor, modelo in items
+    ]
+    cursor.executemany('''
+        INSERT INTO movimento_embeddings (movimento_id, texto_indexado, vetor_json, modelo, updated_at)
+        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(movimento_id) DO UPDATE SET
+            texto_indexado = excluded.texto_indexado,
+            vetor_json = excluded.vetor_json,
+            modelo = excluded.modelo,
+            updated_at = CURRENT_TIMESTAMP
+    ''', payload)
+    conn.commit()
+    conn.close()
+
+
+def clear_movimento_embeddings():
+    """Remove todos os embeddings em cache para forçar reindexação completa."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM movimento_embeddings")
+    conn.commit()
+    conn.close()
+
+
+def get_rag_stats() -> dict:
+    """Retorna estatísticas da base de notas fiscais e índice vetorial RAG."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) AS total FROM movimento_contas WHERE status = 'ATIVO'")
+    total_nfs = int(cursor.fetchone()["total"])
+
+    cursor.execute("SELECT COUNT(*) AS total, MAX(modelo) AS modelo FROM movimento_embeddings")
+    emb_row = cursor.fetchone()
+    total_embeddings = int(emb_row["total"]) if emb_row else 0
+    modelo = emb_row["modelo"] if emb_row and emb_row["modelo"] else None
+    conn.close()
+    return {
+        "total_nfs": total_nfs,
+        "total_embeddings": total_embeddings,
+        "modelo_embedding": modelo
+    }
+
 
