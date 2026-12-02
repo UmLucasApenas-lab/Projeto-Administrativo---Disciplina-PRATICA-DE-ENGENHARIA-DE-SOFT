@@ -1,9 +1,9 @@
 # FINEASY - Sistema Administrativo-Financeiro & IA Fiscal
 ## UniRV - Prática de Engenharia de Software (6º Período)
-### Projeto Administrativo-Financeiro - Avaliação N2 (1ª e 2ª Etapas Concluídas)
+### Projeto Administrativo-Financeiro - Avaliações N2 e N3 (1ª, 2ª e 3ª Etapas Concluídas)
 
 ![Projeto](https://img.shields.io/badge/projeto-FINEASY-0f766e.svg)
-![Versão](https://img.shields.io/badge/versão-2.0.0-blue.svg)
+![Versão](https://img.shields.io/badge/versão-3.0.0-blue.svg)
 ![Python](https://img.shields.io/badge/python-3.10+-yellow.svg)
 ![Flask](https://img.shields.io/badge/flask-3.0+-green.svg)
 ![SQLite](https://img.shields.io/badge/database-SQLite_ACID-lightgrey.svg)
@@ -152,3 +152,13 @@ Acesse no navegador: **[http://localhost:5000](http://localhost:5000)**
 - **E-mail**: `admin@unirv.edu.br`
 - **Senha**: `admin123`
 *(Você também pode criar uma nova conta na tela de registro)*
+
+---
+
+## 👥 Colaboradores
+
+| Colaborador | GitHub |
+| :--- | :--- |
+| **João Lucas Tavares Silva** | [@UmLucasApenas-lab](https://github.com/UmLucasApenas-lab) |
+| **Arthur Borges** | [@RBARTH2618](https://github.com/RBARTH2618) |
+
